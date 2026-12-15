@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>المترجم الطيفي الصوتي | Spectral Acoustic Decoder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background-color: #FAF6F0;
+            color: #2C2A29;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .spectrum-bar {
+            background: linear-gradient(90deg, #EF4444 0%, #F97316 20%, #EAB308 40%, #22C55E 60%, #3B82F6 80%, #8B5CF6 100%);
+        }
+        .card-shadow {
+            box-shadow: 0 10px 25px -5px rgba(44, 42, 41, 0.08), 0 4px 10px -6px rgba(44, 42, 41, 0.04);
+        }
+        .color-swatch {
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+            cursor: pointer;
+        }
+        .color-swatch:active {
+            transform: scale(0.95);
+        }
+        .color-swatch.active-card {
+            transform: translateY(-6px) scale(1.04);
+            box-shadow: 0 12px 20px -5px rgba(0, 0, 0, 0.2);
+            ring: 3px solid #2C2A29;
+        }
+        .drop-zone-active {
+            border-color: #D97706 !important;
+            background-color: #FEF3C7 !important;
+            transform: scale(1.01);
+        }
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 0.75; }
+            50% { opacity: 1; }
+        }
+        .sensor-glow {
+            animation: pulseGlow 1.5s infinite ease-in-out;
+        }
+        .component-btn.selected {
+            border-color: #D97706;
+            background-color: #FFFBEB;
+            box-shadow: 0 4px 12px rgba(217, 119, 6, 0.15);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Spectrum Strip -->
+    <div class="h-2.5 w-full spectrum-bar"></div>
+
+    <!-- Header & Navigation -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-stone-200 sticky top-0 z-20 px-4 py-3 md:px-8">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl spectrum-bar flex items-center justify-center text-white font-black text-xl shadow-md">
+                    λ
+                </div>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-extrabold text-stone-800 tracking-tight">المترجم الطيفي الصوتي</h1>
+                    <p class="text-xs md:text-sm text-stone-500 font-medium">محاكاة تفاعلية لتحويل الأطوال الموجية للضوء إلى ترددات صوتية (PHYS 312)</p>
+                </div>
+            </div>
+
+            <!-- Tabs & Sound Controls -->
+            <div class="flex items-center gap-2 bg-stone-100 p-1.5 rounded-2xl border border-stone-200">
+                <button onclick="switchTab('sim')" id="tab-sim" class="px-4 py-2 rounded-xl text-sm font-bold transition-all bg-amber-600 text-white shadow-sm">
+                    التجربة والموجات
+                </button>
+                <button onclick="switchTab('circuit')" id="tab-circuit" class="px-4 py-2 rounded-xl text-sm font-bold transition-all text-stone-600 hover:text-stone-900">
+                    الدائرة الإلكترونية والقياس
+                </button>
+                <div class="h-6 w-px bg-stone-300 mx-1"></div>
+                <button onclick="toggleMute()" id="muteBtn" class="px-3 py-2 rounded-xl text-sm font-bold bg-white text-stone-700 border border-stone-200 hover:bg-stone-50 flex items-center gap-1.5 transition-all" title="كتم أو تفعيل الصوت">
+                    <span id="muteIcon">🔊</span>
+                    <span id="muteText" class="hidden sm:inline">الصوت مفعّل</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6">
+
+        <!-- TAB 1: INTERACTIVE SIMULATOR & PHYSICS -->
+        <div id="view-sim" class="space-y-6">
+            
+            <!-- Top Row: Cards Selection & Dark Chamber -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Color Cards Deck (7 cols) -->
+                <div class="lg:col-span-7 bg-white rounded-3xl p-5 md:p-6 card-shadow border border-stone-200/80 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <h2 class="text-lg font-extrabold text-stone-800 flex items-center gap-2">
+                                <span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span>
+                                ١. اختر بطاقة لونية أو اسحبها إلى الحساس
+                            </h2>
+                            <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">صوت مستمر وتفاوت واضح</span>
+                        </div>
+                        <p class="text-sm text-stone-500 mb-5">المس أي بطاقة أدناه لإدخالها في غرفة المسح الضوئي وسماع نغمتها المستمرة، أو اسحبها مباشرة نحو الحساس.</p>
+                    </div>
+
+                    <!-- 6 Color Cards in a Single Horizontal Row -->
+                    <div class="grid grid-cols-6 gap-2 sm:gap-3" id="cardsContainer">
+                        <!-- Generated via JS -->
+                    </div>
+
+                    <div class="mt-5 pt-4 border-t border-stone-100 flex flex-wrap items-center justify-between gap-3">
+                        <div class="flex items-center gap-2 text-xs text-stone-500">
+                            <span>💡</span>
+                            <span>كلما قصر الطول الموجي (اتجهنا نحو البنفسجي)، زاد تردد الضوء وزادت حدة النغمة الصوتية.</span>
+                        </div>
+                        <button onclick="stopAndClearCard()" id="ejectBtn" class="hidden px-4 py-2 rounded-xl bg-rose-100 text-rose-700 hover:bg-rose-200 font-bold text-xs sm:text-sm transition-all items-center gap-1.5 shadow-sm">
+                            <span>⏏️</span>
+                            <span>إخراج البطاقة / إيقاف الصوت</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Dark Optical Scanning Chamber (5 cols) -->
+                <div class="lg:col-span-5 bg-white rounded-3xl p-5 md:p-6 card-shadow border border-stone-200/80 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-lg font-extrabold text-stone-800">٢. غرفة المسح الضوئي المعزولة</h2>
+                        <span id="chamberStatus" class="text-xs font-bold px-3 py-1 rounded-full bg-stone-100 text-stone-600">بانتظار البطاقة...</span>
+                    </div>
+
+                    <!-- Drop Zone Box -->
+                    <div id="dropZone" 
+                         ondragover="handleDragOver(event)" 
+                         ondragleave="handleDragLeave(event)" 
+                         ondrop="handleDrop(event)"
+                         class="relative flex-1 min-h-[190px] rounded-2xl border-2 border-dashed border-stone-300 bg-stone-900 text-white p-5 flex flex-col items-center justify-center text-center transition-all overflow-hidden">
+                        
+                        <!-- Ambient Light Shield Badge -->
+                        <div class="absolute top-3 right-3 bg-stone-800/90 border border-stone-700 px-2.5 py-1 rounded-lg text-[11px] text-stone-300 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            عزل الإضاءة المحيطة مفعّل
+                        </div>
+
+                        <!-- Sensor LEDs Visual -->
+                        <div class="flex items-center gap-6 mb-3 mt-4">
+                            <div class="w-3.5 h-3.5 rounded-full bg-white shadow-[0_0_15px_#fff] sensor-glow"></div>
+                            <div class="px-3 py-1.5 rounded-lg bg-stone-800 border border-stone-600 text-xs mono text-stone-300">
+                                TCS3200 SENSOR
+                            </div>
+                            <div class="w-3.5 h-3.5 rounded-full bg-white shadow-[0_0_15px_#fff] sensor-glow"></div>
+                        </div>
+
+                        <!-- Active Card Display inside Chamber -->
+                        <div id="chamberCardPreview" class="w-full max-w-xs py-3 px-4 rounded-xl border border-stone-700 bg-stone-800/60 transition-all duration-300">
+                            <p id="chamberPrompt" class="text-sm text-stone-400 font-medium">اسحب البطاقة إلى هنا أو اضغط عليها</p>
+                            <div id="activeCardDetails" class="hidden">
+                                <div class="text-lg font-extrabold" id="activeColorName">-</div>
+                                <div class="text-xs opacity-90 mt-0.5 mono" id="activeCardSpecs">-</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Middle Row: Live Oscilloscope & Physics Equations -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Live Wave Oscilloscope (7 cols) -->
+                <div class="lg:col-span-7 bg-white rounded-3xl p-5 md:p-6 card-shadow border border-stone-200/80 flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h2 class="text-lg font-extrabold text-stone-800">٣. شاشة راسم الإشارة والموجات الحية</h2>
+                            <p class="text-xs text-stone-500">مقارنة لحظية بين موجة الضوء الساقط وموجة الصوت المربعة الخارجة من الأردوينو</p>
+                        </div>
+                        <div class="flex items-center gap-4 text-xs font-bold">
+                            <span class="flex items-center gap-1.5 text-stone-700">
+                                <span id="lightLegendDot" class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span>
+                                الموجة الضوئية (λ)
+                            </span>
+                            <span class="flex items-center gap-1.5 text-stone-700">
+                                <span class="w-3 h-3 rounded-sm bg-stone-800 inline-block"></span>
+                                إشارة الأردوينو الصوتية (PWM)
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Canvas Container -->
+                    <div class="relative w-full h-56 bg-[#FDFBF7] rounded-2xl border border-stone-200 overflow-hidden">
+                        <canvas id="waveCanvas" class="w-full h-full block"></canvas>
+                        <div id="canvasOverlayText" class="absolute inset-0 flex items-center justify-center text-stone-400 text-sm font-bold pointer-events-none">
+                            اختر لوناً لعرض شكل الموجة الضوئية والصوتية
+                        </div>
+                    </div>
+
+                    <!-- Live Numeric Readouts -->
+                    <div class="grid grid-cols-3 gap-3 mt-4">
+                        <div class="bg-stone-50 rounded-2xl p-3 border border-stone-200/70 text-center">
+                            <div class="text-xs text-stone-500 font-bold">الطول الموجي (λ)</div>
+                            <div class="text-lg md:text-xl font-black text-stone-800 mono mt-0.5" id="statWavelength">-- nm</div>
+                        </div>
+                        <div class="bg-stone-50 rounded-2xl p-3 border border-stone-200/70 text-center">
+                            <div class="text-xs text-stone-500 font-bold">تردد الصوت الخارج</div>
+                            <div class="text-lg md:text-xl font-black text-amber-700 mono mt-0.5" id="statSoundFreq">-- Hz</div>
+                        </div>
+                        <div class="bg-stone-50 rounded-2xl p-3 border border-stone-200/70 text-center">
+                            <div class="text-xs text-stone-500 font-bold">النغمة الموسيقية</div>
+                            <div class="text-lg md:text-xl font-black text-stone-800 mt-0.5" id="statNoteName">--</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Physics Laws & Calculations (5 cols) - Vertical Stacked Layout -->
+                <div class="lg:col-span-5 bg-white rounded-3xl p-5 md:p-6 card-shadow border border-stone-200/80 flex flex-col justify-between">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-stone-800 mb-1">٤. القوانين الفيزيائية والحسابات اللحظية</h2>
+                        <p class="text-xs text-stone-500 mb-4">تُحسب القيم تلقائياً بناءً على الطول الموجي للون المختار</p>
+
+                        <!-- Stacked Cards (One per row) -->
+                        <div class="space-y-3">
+                            <!-- Law 1 -->
+                            <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-sm font-extrabold text-amber-900">أولاً: معادلة سرعة الموجة</span>
+                                    <span class="mono font-bold text-amber-900 bg-white px-3 py-1 rounded-lg border border-amber-200 text-sm" dir="ltr">c = f · λ</span>
+                                </div>
+                                <p class="text-xs text-stone-600 leading-relaxed">
+                                    تتناسب طاقة وتردد الموجة الضوئية (<span class="mono font-bold">f</span>) عكسياً مع الطول الموجي (<span class="mono font-bold">λ</span>) عند ثبوت سرعة الضوء (<span class="mono">c = 3×10⁸ m/s</span>).
+                                </p>
+                                <div class="mt-2.5 pt-2 border-t border-amber-200/60 flex items-center justify-between text-xs font-bold">
+                                    <span class="text-stone-600">تردد الضوء المحسوب (f):</span>
+                                    <span class="mono text-sm font-black text-amber-800" id="calcLightFreq" dir="ltr">-- THz</span>
+                                </div>
+                            </div>
+
+                            <!-- Law 2 -->
+                            <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-sm font-extrabold text-emerald-900">ثانياً: قانون بلانك لطاقة الفوتون</span>
+                                    <span class="mono font-bold text-emerald-900 bg-white px-3 py-1 rounded-lg border border-emerald-200 text-sm" dir="ltr">E = h · f</span>
+                                </div>
+                                <p class="text-xs text-stone-600 leading-relaxed">
+                                    كلما زاد تردد اللون، زادت طاقة الفوتونات الساقطة على الثنائيات الضوئية داخل الحساس (<span class="mono">h = 6.626×10⁻³⁴ J·s</span>).
+                                </p>
+                                <div class="mt-2.5 pt-2 border-t border-emerald-200/60 flex items-center justify-between text-xs font-bold">
+                                    <span class="text-stone-600">طاقة الفوتون المحسوبة (E):</span>
+                                    <span class="mono text-sm font-black text-emerald-800" id="calcPhotonEnergy" dir="ltr">-- eV</span>
+                                </div>
+                            </div>
+
+                            <!-- Law 3 -->
+                            <div class="p-4 rounded-2xl bg-stone-100/90 border border-stone-200">
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <span class="text-sm font-extrabold text-stone-800">ثالثاً: التحويل الكهروضوئي والصوتي</span>
+                                    <span class="mono font-bold text-stone-800 bg-white px-3 py-1 rounded-lg border border-stone-300 text-sm" dir="ltr">f_out ∝ I_light</span>
+                                </div>
+                                <p class="text-xs text-stone-600 leading-relaxed">
+                                    يحوّل حساس <span class="mono font-bold">TCS3200</span> شدة الضوء المنعكس إلى موجة مربعة يقرأها الأردوينو ويترجمها إلى تردد صوتي عبر دالة <span class="mono font-bold">tone()</span>.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- TAB 2: CIRCUIT SCHEMATIC & MEASUREMENT TABLE -->
+        <div id="view-circuit" class="hidden space-y-6">
+            
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Interactive Schematic Diagram (7 cols) -->
+                <div class="lg:col-span-7 bg-white rounded-3xl p-5 md:p-6 card-shadow border border-stone-200/80">
+                    <div class="mb-4">
+                        <h2 class="text-lg font-extrabold text-stone-800">المخطط التفاعلي للدائرة الإلكترونية (Circuit Schematic)</h2>
+                        <p class="text-xs text-stone-500">اضغط على أي مكون في الرسم أدناه لعرض وظيفته الفيزيائية وطريقة توصيله بالأردوينو</p>
+                    </div>
+
+                    <!-- Interactive SVG Circuit Diagram -->
+                    <div class="bg-[#FDFBF7] rounded-2xl border border-stone-200 p-4 flex items-center justify-center">
+                        <svg viewBox="0 0 700 320" class="w-full h-auto max-h-[340px]" dir="ltr">
+                            <!-- Wires -->
+                            <!-- 5V & GND -->
+                            <path d="M 190 95 L 280 95" stroke="#EF4444" stroke-width="3" fill="none"/>
+                            <path d="M 190 120 L 280 120" stroke="#1F2937" stroke-width="3" fill="none"/>
+                            <!-- S0, S1, S2, S3, OUT -->
+                            <path d="M 190 155 L 280 155" stroke="#F59E0B" stroke-width="2.5" fill="none"/>
+                            <path d="M 190 180 L 280 180" stroke="#10B981" stroke-width="2.5" fill="none"/>
+                            <path d="M 190 205 L 280 205" stroke="#3B82F6" stroke-width="2.5" fill="none"/>
+                            <path d="M 190 230 L 280 230" stroke="#8B5CF6" stroke-width="2.5" fill="none"/>
+                            <!-- Buzzer Wires -->
+                            <path d="M 460 130 L 540 130" stroke="#D97706" stroke-width="3" fill="none"/>
+                            <path d="M 460 180 L 540 180" stroke="#1F2937" stroke-width="3" fill="none"/>
+
+                            <!-- Component 1: TCS3200 Sensor -->
+                            <g onclick="selectComponent('sensor')" class="cursor-pointer hover:opacity-90 transition-opacity">
+                                <rect x="30" y="65" width="160" height="190" rx="14" fill="#1E3A8A" stroke="#172554" stroke-width="3"/>
+                                <rect x="65" y="115" width="90" height="70" rx="8" fill="#111827" stroke="#60A5FA" stroke-width="2"/>
+                                <circle cx="52" cy="90" r="7" fill="#FEF08A"/>
+                                <circle cx="168" cy="90" r="7" fill="#FEF08A"/>
+                                <circle cx="52" cy="230" r="7" fill="#FEF08A"/>
+                                <circle cx="168" cy="230" r="7" fill="#FEF08A"/>
+                                <text x="110" y="155" fill="#FFFFFF" font-size="13" font-weight="bold" text-anchor="middle" font-family="monospace">TCS3200</text>
+                                <text x="110" y="280" fill="#1E3A8A" font-size="14" font-weight="bold" text-anchor="middle" font-family="Tajawal">١. حساس الألوان</text>
+                            </g>
+
+                            <!-- Pin Labels Sensor -> Arduino -->
+                            <text x="235" y="90" fill="#EF4444" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">VCC → 5V</text>
+                            <text x="235" y="115" fill="#1F2937" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">GND → GND</text>
+                            <text x="235" y="150" fill="#B45309" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">S0/S1 → D4,D5</text>
+                            <text x="235" y="175" fill="#047857" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">S2/S3 → D6,D7</text>
+                            <text x="235" y="200" fill="#1D4ED8" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">OUT → D8</text>
+
+                            <!-- Component 2: Arduino Uno -->
+                            <g onclick="selectComponent('arduino')" class="cursor-pointer hover:opacity-90 transition-opacity">
+                                <rect x="280" y="55" width="180" height="210" rx="14" fill="#0F766E" stroke="#115E59" stroke-width="3"/>
+                                <rect x="270" y="80" width="25" height="35" rx="3" fill="#9CA3AF"/>
+                                <rect x="330" y="130" width="90" height="40" rx="4" fill="#1F2937"/>
+                                <text x="375" y="154" fill="#E5E7EB" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">ATmega328P</text>
+                                <text x="370" y="105" fill="#FFFFFF" font-size="15" font-weight="bold" text-anchor="middle" font-family="monospace">ARDUINO UNO</text>
+                                <text x="370" y="290" fill="#0F766E" font-size="14" font-weight="bold" text-anchor="middle" font-family="Tajawal">٢. المتحكم الدقيق</text>
+                            </g>
+
+                            <!-- Pin Labels Arduino -> Buzzer -->
+                            <text x="500" y="123" fill="#B45309" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">D9 (PWM)</text>
+                            <text x="500" y="173" fill="#1F2937" font-size="11" font-weight="bold" text-anchor="middle" font-family="monospace">GND</text>
+
+                            <!-- Component 3: Piezo Buzzer -->
+                            <g onclick="selectComponent('buzzer')" class="cursor-pointer hover:opacity-90 transition-opacity">
+                                <circle cx="595" cy="155" r="55" fill="#292524" stroke="#57534E" stroke-width="4"/>
+                                <circle cx="595" cy="155" r="35" fill="#1C1917" stroke="#A8A29E" stroke-width="2"/>
+                                <circle cx="595" cy="155" r="10" fill="#D97706"/>
+                                <text x="595" y="235" fill="#292524" font-size="14" font-weight="bold" text-anchor="middle" font-family="Tajawal">٣. الجرس الكهرضغطي</text>
+                            </g>
+                        </svg>
+                    </div>
+
+                    <!-- Component Quick Selector Buttons -->
+                    <div class="grid grid-cols-3 gap-3 mt-4">
+                        <button onclick="selectComponent('sensor')" id="btn-comp-sensor" class="component-btn selected p-3 rounded-2xl border border-stone-200 text-center transition-all">
+                            <div class="text-sm font-extrabold text-stone-800">حساس TCS3200</div>
+                            <div class="text-[11px] text-stone-500">محول الضوء إلى تردد</div>
+                        </button>
+                        <button onclick="selectComponent('arduino')" id="btn-comp-arduino" class="component-btn p-3 rounded-2xl border border-stone-200 text-center transition-all">
+                            <div class="text-sm font-extrabold text-stone-800">لوحة Arduino Uno</div>
+                            <div class="text-[11px] text-stone-500">معالجة الإشارة الرقمية</div>
+                        </button>
+                        <button onclick="selectComponent('buzzer')" id="btn-comp-buzzer" class="component-btn p-3 rounded-2xl border border-stone-200 text-center transition-all">
+                            <div class="text-sm font-extrabold text-stone-800">Passive Buzzer</div>
+                            <div class="text-[11px] text-stone-500">محول التردد إلى صوت</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Component Explanation Panel (5 cols) -->
+                <div class="lg:col-span-5 bg-white rounded-3xl p-5 md:p-6 card-shadow border border-stone-200/80 flex flex-col justify-between">
+                    <div>
+                        <span class="inline-block px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold mb-3">الشرح الفيزيائي والإلكتروني</span>
+                        <h3 id="compTitle" class="text-xl font-black text-stone-800 mb-3">حساس الألوان الضوئي (TCS3200)</h3>
+                        <p id="compDesc" class="text-sm text-stone-600 leading-relaxed mb-4">
+                            يحتوي هذا الحساس على مصفوفة (8×8) من الثنائيات الضوئية (Photodiodes) المغطاة بمرشحات للأحمر والأخضر والأزرق. عند سقوط الضوء المنعكس من البطاقة، يولّد تياراً ضوئياً يقوم مذبذب داخلي بتحويله إلى موجة مربعة يتناسب ترددها طردياً مع شدة اللون.
+                        </p>
+                        <div class="bg-stone-50 rounded-2xl p-4 border border-stone-200/80 space-y-2">
+                            <div class="text-xs font-extrabold text-stone-800">أطراف التوصيل (Pins):</div>
+                            <p id="compPins" class="text-xs text-stone-600 leading-relaxed mono" dir="ltr">
+                                VCC → 5V | GND → GND | S0,S1 (Frequency Scaling) → D4,D5 | S2,S3 (Color Filter) → D6,D7 | OUT → D8
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="mt-5 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed">
+                        <strong>أهمية الغرفة المظلمة في المجسم:</strong> عزل الحساس داخل صندوق مغلق يمنع تداخل الإضاءة المحيطة (Ambient Light)، مما يضمن أن الضوء الوحيد المقاس هو المنعكس من مصابيح LED الأربعة المدمجة في الحساس.
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Reference Comparison Table -->
+            <div class="bg-white rounded-3xl p-5 md:p-6 card-shadow border border-stone-200/80 overflow-x-auto">
+                <h2 class="text-lg font-extrabold text-stone-800 mb-1">جدول القيم المرجعية للمشروع (Expected vs. Physical Values)</h2>
+                <p class="text-xs text-stone-500 mb-4">يوضح العلاقة العكسية بين الطول الموجي للون والتردد الصوتي المبرمج</p>
+                
+                <table class="w-full text-right border-collapse min-w-[600px]">
+                    <thead>
+                        <tr class="bg-stone-100 text-stone-700 text-xs font-extrabold border-b border-stone-200">
+                            <th class="p-3 rounded-tr-xl">اللون</th>
+                            <th class="p-3">الطول الموجي (λ)</th>
+                            <th class="p-3">تردد الضوء (f)</th>
+                            <th class="p-3">طاقة الفوتون (E)</th>
+                            <th class="p-3">التردد الصوتي المبرمج</th>
+                            <th class="p-3 rounded-tl-xl">وصف النغمة</th>
+                        </tr>
+                    </thead>
+                    <tbody class="text-sm divide-y divide-stone-100" id="referenceTableBody">
+                        <!-- Populated via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+        </div>
+
+    </main>
+
+    <script>
+        // Color Spectrum Data with Wide Distinct Audio Frequencies
+        const spectrumData = [
+            { id: 'red', name: 'أحمر', en: 'Red', hex: '#EF4444', lambda: 650, soundFreq: 196, note: 'G3 (عميق جداً)', waveDensity: 1.8 },
+            { id: 'orange', name: 'برتقالي', en: 'Orange', hex: '#F97316', lambda: 600, soundFreq: 262, note: 'C4 (منخفض)', waveDensity: 2.3 },
+            { id: 'yellow', name: 'أصفر', en: 'Yellow', hex: '#EAB308', lambda: 580, soundFreq: 330, note: 'E4 (متوسط منخفض)', waveDensity: 2.8 },
+            { id: 'green', name: 'أخضر', en: 'Green', hex: '#22C55E', lambda: 530, soundFreq: 440, note: 'A4 (متوسط مرتفع)', waveDensity: 3.5 },
+            { id: 'blue', name: 'أزرق', en: 'Blue', hex: '#3B82F6', lambda: 470, soundFreq: 659, note: 'E5 (حاد)', waveDensity: 4.4 },
+            { id: 'violet', name: 'بنفسجي', en: 'Violet', hex: '#8B5CF6', lambda: 400, soundFreq: 988, note: 'B5 (حاد جداً)', waveDensity: 5.5 }
+        ];
+
+        // Component Details Data
+        const componentDetails = {
+            sensor: {
+                title: 'حساس الألوان الضوئي (TCS3200)',
+                desc: 'يحتوي هذا الحساس على مصفوفة (8×8) من الثنائيات الضوئية (Photodiodes) المغطاة بمرشحات للأحمر والأخضر والأزرق. عند سقوط الضوء المنعكس من البطاقة، يولّد تياراً ضوئياً يقوم مذبذب داخلي بتحويله إلى موجة مربعة يتناسب ترددها طردياً مع شدة اللون.',
+                pins: 'VCC → 5V | GND → GND | S0,S1 (Frequency Scaling) → D4,D5 | S2,S3 (Color Filter) → D6,D7 | OUT → D8'
+            },
+            arduino: {
+                title: 'المتحكم الدقيق (Arduino Uno)',
+                desc: 'يقوم بتبديل مرشحات الألوان (S2, S3) بالتتابع لقراءة شدة كل لون عبر دالة pulseIn()، ثم يحدد اللون السائد ويولّد إشارة نبضية (PWM) بتردد صوتي محدد عبر دالة tone() لتشغيل السماعة.',
+                pins: 'Digital Pins D4–D8 (Sensor Control & Input) | Digital Pin D9 (PWM Audio Output) | 5V & GND Power Rails'
+            },
+            buzzer: {
+                title: 'الجرس الكهرضغطي السلبي (Passive Piezo Buzzer)',
+                desc: 'يحتوي على بلورة كهرضغطية (Piezoelectric Crystal) تهتز ميكانيكياً عند تعرضها لإشارة كهربائية مترددة. ولأنه من النوع السلبي (Passive)، فإنه لا يصدر نغمة واحدة ثابتة، بل يستجيب لأي تردد يرسله الأردوينو بدقة.',
+                pins: 'Positive (+) → Digital Pin D9 (PWM) | Negative (-) → GND (Direct connection, <20mA safe current)'
+            }
+        };
+
+        let activeColor = null;
+        let audioCtx = null;
+        let oscillator = null;
+        let gainNode = null;
+        let isMuted = false;
+        let phase = 0;
+
+        // Initialize UI
+        function init() {
+            renderCards();
+            renderTable();
+            animateWaves();
+        }
+
+        function renderCards() {
+            const container = document.getElementById('cardsContainer');
+            container.innerHTML = spectrumData.map(item => `
+                <div id="card-${item.id}"
+                     draggable="true"
+                     ondragstart="handleDragStart(event, '${item.id}')"
+                     onclick="activateColor('${item.id}')"
+                     style="background-color: ${item.hex};"
+                     class="color-swatch rounded-2xl p-2.5 sm:p-3 text-white flex flex-col items-center justify-between min-h-[105px] shadow-md relative overflow-hidden">
+                    <div class="w-full flex justify-between items-center text-[10px] opacity-90 mono">
+                        <span>${item.lambda}nm</span>
+                    </div>
+                    <div class="text-center my-1">
+                        <div class="font-extrabold text-xs sm:text-sm md:text-base drop-shadow-sm">${item.name}</div>
+                        <div class="text-[10px] opacity-90 mono mt-0.5">${item.soundFreq}Hz</div>
+                    </div>
+                    <div class="w-5 h-1 rounded-full bg-white/40"></div>
+                </div>
+            `).join('');
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('referenceTableBody');
+            tbody.innerHTML = spectrumData.map(item => {
+                const c = 3e8;
+                const h = 6.626e-34;
+                const eV = 1.602e-19;
+                const freqTHz = (c / (item.lambda * 1e-9)) / 1e12;
+                const energyEV = (h * (freqTHz * 1e12)) / eV;
+                return `
+                    <tr class="hover:bg-stone-50 transition-colors">
+                        <td class="p-3 font-bold flex items-center gap-2">
+                            <span class="w-3.5 h-3.5 rounded-full inline-block shadow-sm" style="background-color: ${item.hex}"></span>
+                            ${item.name} (${item.en})
+                        </td>
+                        <td class="p-3 mono text-stone-600">${item.lambda} nm</td>
+                        <td class="p-3 mono text-stone-600">${freqTHz.toFixed(0)} THz</td>
+                        <td class="p-3 mono text-stone-600">${energyEV.toFixed(2)} eV</td>
+                        <td class="p-3 mono font-bold text-amber-700">${item.soundFreq} Hz</td>
+                        <td class="p-3 text-xs font-bold text-stone-600">${item.note}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // Drag & Drop Handlers
+        function handleDragStart(e, colorId) {
+            e.dataTransfer.setData('text/plain', colorId);
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault();
+            document.getElementById('dropZone').classList.add('drop-zone-active');
+        }
+
+        function handleDragLeave(e) {
+            document.getElementById('dropZone').classList.remove('drop-zone-active');
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+            document.getElementById('dropZone').classList.remove('drop-zone-active');
+            const colorId = e.dataTransfer.getData('text/plain');
+            if (colorId) activateColor(colorId);
+        }
+
+        // Activate Color & Continuous Sound
+        function activateColor(colorId) {
+            const item = spectrumData.find(c => c.id === colorId);
+            if (!item) return;
+            activeColor = item;
+
+            // Highlight selected card
+            document.querySelectorAll('.color-swatch').forEach(el => el.classList.remove('active-card'));
+            document.getElementById(`card-${item.id}`).classList.add('active-card');
+
+            // Update Chamber UI
+            document.getElementById('chamberStatus').textContent = 'جاري المسح الضوئي...';
+            document.getElementById('chamberStatus').className = 'text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800';
+            document.getElementById('chamberPrompt').classList.add('hidden');
+            
+            const detailsBox = document.getElementById('activeCardDetails');
+            detailsBox.classList.remove('hidden');
+            document.getElementById('chamberCardPreview').style.backgroundColor = item.hex;
+            document.getElementById('chamberCardPreview').style.borderColor = '#FFFFFF';
+            document.getElementById('activeColorName').textContent = `اللون المكتشف: ${item.name} (${item.en})`;
+            document.getElementById('activeCardSpecs').textContent = `λ = ${item.lambda} nm  |  Audio = ${item.soundFreq} Hz`;
+
+            // Show Eject Button
+            const ejectBtn = document.getElementById('ejectBtn');
+            ejectBtn.classList.remove('hidden');
+            ejectBtn.classList.add('flex');
+
+            // Update Stats & Physics Equations
+            document.getElementById('canvasOverlayText').classList.add('hidden');
+            document.getElementById('lightLegendDot').style.backgroundColor = item.hex;
+            document.getElementById('statWavelength').textContent = `${item.lambda} nm`;
+            document.getElementById('statSoundFreq').textContent = `${item.soundFreq} Hz`;
+            document.getElementById('statNoteName').textContent = item.note;
+
+            const c = 3e8;
+            const h = 6.626e-34;
+            const eV = 1.602e-19;
+            const freqHz = c / (item.lambda * 1e-9);
+            const freqTHz = freqHz / 1e12;
+            const energyEV = (h * freqHz) / eV;
+
+            document.getElementById('calcLightFreq').textContent = `${freqTHz.toFixed(1)} THz`;
+            document.getElementById('calcPhotonEnergy').textContent = `${energyEV.toFixed(2)} eV`;
+
+            // Play Continuous Tone
+            playContinuousTone(item.soundFreq);
+        }
+
+        function stopAndClearCard() {
+            activeColor = null;
+            stopAudio();
+
+            document.querySelectorAll('.color-swatch').forEach(el => el.classList.remove('active-card'));
+            document.getElementById('chamberStatus').textContent = 'بانتظار البطاقة...';
+            document.getElementById('chamberStatus').className = 'text-xs font-bold px-3 py-1 rounded-full bg-stone-100 text-stone-600';
+            document.getElementById('chamberPrompt').classList.remove('hidden');
+            document.getElementById('activeCardDetails').classList.add('hidden');
+            document.getElementById('chamberCardPreview').style.backgroundColor = 'rgba(41, 37, 36, 0.6)';
+            document.getElementById('chamberCardPreview').style.borderColor = '#44403C';
+
+            const ejectBtn = document.getElementById('ejectBtn');
+            ejectBtn.classList.add('hidden');
+            ejectBtn.classList.remove('flex');
+
+            document.getElementById('canvasOverlayText').classList.remove('hidden');
+            document.getElementById('statWavelength').textContent = '-- nm';
+            document.getElementById('statSoundFreq').textContent = '-- Hz';
+            document.getElementById('statNoteName').textContent = '--';
+            document.getElementById('calcLightFreq').textContent = '-- THz';
+            document.getElementById('calcPhotonEnergy').textContent = '-- eV';
+        }
+
+        // Web Audio API Continuous Oscillator
+        function playContinuousTone(freq) {
+            if (isMuted) return;
+
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            if (!oscillator) {
+                oscillator = audioCtx.createOscillator();
+                gainNode = audioCtx.createGain();
+                oscillator.type = 'triangle';
+                oscillator.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.18, audioCtx.currentTime);
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                oscillator.start();
+            } else {
+                // Smooth transition between frequencies
+                oscillator.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.03);
+            }
+        }
+
+        function stopAudio() {
+            if (oscillator) {
+                try {
+                    oscillator.stop();
+                    oscillator.disconnect();
+                } catch (e) {}
+                oscillator = null;
+            }
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            const icon = document.getElementById('muteIcon');
+            const text = document.getElementById('muteText');
+            if (isMuted) {
+                icon.textContent = '🔇';
+                text.textContent = 'الصوت مكتوم';
+                stopAudio();
+            } else {
+                icon.textContent = '🔊';
+                text.textContent = 'الصوت مفعّل';
+                if (activeColor) playContinuousTone(activeColor.soundFreq);
+            }
+        }
+
+        // Oscilloscope Wave Animation
+        function animateWaves() {
+            const canvas = document.getElementById('waveCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Handle HiDPI displays
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            if (canvas.width !== rect.width * dpr || canvas.height !== rect.height * dpr) {
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                ctx.scale(dpr, dpr);
+            }
+
+            const width = rect.width;
+            const height = rect.height;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // Draw subtle grid lines
+            ctx.strokeStyle = '#E7E5E4';
+            ctx.lineWidth = 1;
+            for (let x = 0; x < width; x += 40) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+            }
+            for (let y = 0; y < height; y += 40) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+            }
+
+            if (activeColor) {
+                const midLight = height * 0.32;
+                const midSound = height * 0.74;
+                const amp = 28;
+                const freqFactor = activeColor.waveDensity * 0.025;
+
+                // 1. Light Sine Wave
+                ctx.beginPath();
+                ctx.strokeStyle = activeColor.hex;
+                ctx.lineWidth = 3.5;
+                for (let x = 0; x < width; x++) {
+                    const y = midLight + Math.sin(x * freqFactor + phase) * amp;
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                // 2. Arduino PWM Square Wave
+                ctx.beginPath();
+                ctx.strokeStyle = '#292524';
+                ctx.lineWidth = 2.5;
+                for (let x = 0; x < width; x++) {
+                    const sinVal = Math.sin(x * (freqFactor * 0.85) + phase * 1.3);
+                    const y = midSound + (sinVal >= 0 ? -amp * 0.8 : amp * 0.8);
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                phase -= 0.08;
+            }
+
+            requestAnimationFrame(animateWaves);
+        }
+
+        // Tabs & Component Selection
+        function switchTab(tab) {
+            const simView = document.getElementById('view-sim');
+            const circuitView = document.getElementById('view-circuit');
+            const tabSim = document.getElementById('tab-sim');
+            const tabCircuit = document.getElementById('tab-circuit');
+
+            if (tab === 'sim') {
+                simView.classList.remove('hidden');
+                circuitView.classList.add('hidden');
+                tabSim.className = 'px-4 py-2 rounded-xl text-sm font-bold transition-all bg-amber-600 text-white shadow-sm';
+                tabCircuit.className = 'px-4 py-2 rounded-xl text-sm font-bold transition-all text-stone-600 hover:text-stone-900';
+            } else {
+                simView.classList.add('hidden');
+                circuitView.classList.remove('hidden');
+                tabCircuit.className = 'px-4 py-2 rounded-xl text-sm font-bold transition-all bg-amber-600 text-white shadow-sm';
+                tabSim.className = 'px-4 py-2 rounded-xl text-sm font-bold transition-all text-stone-600 hover:text-stone-900';
+            }
+        }
+
+        function selectComponent(compKey) {
+            const data = componentDetails[compKey];
+            if (!data) return;
+
+            document.querySelectorAll('.component-btn').forEach(btn => btn.classList.remove('selected'));
+            document.getElementById(`btn-comp-${compKey}`).classList.add('selected');
+
+            document.getElementById('compTitle').textContent = data.title;
+            document.getElementById('compDesc').textContent = data.desc;
+            document.getElementById('compPins').textContent = data.pins;
+        }
+
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
